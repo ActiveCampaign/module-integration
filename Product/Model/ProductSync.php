@@ -80,7 +80,9 @@ GQL;
             );
             $responses[] = $res;
             $status = $res['status'] ?? $status;
-            if (!empty($res['data']['errors'])) {
+            if (($res['success'] ?? true) === false) {
+                $errors[] = $res['message'] ?? 'GraphQL request failed';
+            } elseif (!empty($res['data']['errors'])) {
                 $errors = array_merge($errors, $res['data']['errors']);
             } elseif (!empty($res['errors'])) {
                 $errors = array_merge($errors, $res['errors']);

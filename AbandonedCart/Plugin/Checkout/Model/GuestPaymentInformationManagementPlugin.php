@@ -61,5 +61,7 @@ class GuestPaymentInformationManagementPlugin
 
             }
         }
+
+        return $result;
     }
 }
