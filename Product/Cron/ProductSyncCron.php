@@ -55,7 +55,7 @@ class ProductSyncCron
                 $unsyncedIds = $this->flagRepository->getUnsyncedProductIds($storeId, $batchLimit);
                 $changedIds = $this->flagRepository->getChangedProductIds($storeId, $batchLimit);
                 if (empty($unsyncedIds)) {
-                    $this->flagRepository->seedFromAllProducts($storeId);
+                    $this->flagRepository->seedMissingProducts($storeId);
                     $unsyncedIds = $this->flagRepository->getUnsyncedProductIds($storeId, $batchLimit);
                 }
                 $batchIds = array_values(array_unique(array_merge($unsyncedIds, $changedIds)));

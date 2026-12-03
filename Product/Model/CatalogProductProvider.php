@@ -3,7 +3,9 @@
 namespace ActiveCampaign\Product\Model;
 
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
+use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Media\Config as MediaConfig;
+use Magento\Catalog\Model\Product\Visibility;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
@@ -53,7 +55,9 @@ class CatalogProductProvider
     public function buildProducts(int $storeId, $limit = null, $entityIds = null): array
     {
         $collection = $this->productCollectionFactory->create();
-        $collection->addAttributeToSelect(['name', 'sku', 'price', 'description', 'url_key', 'image', 'weight']);
+        $collection->addAttributeToSelect(
+            ['name', 'sku', 'price', 'description', 'short_description', 'url_key', 'image', 'weight', 'status', 'manufacturer']
+        );
         $collection->addStoreFilter($storeId);
         if ($limit !== null && $limit > 0) {
             $collection->setPageSize($limit);
@@ -68,13 +72,21 @@ class CatalogProductProvider
 
         foreach ($collection as $product) {
             $typeId = (string)$product->getTypeId();
-            $typeId = (string)$product->getTypeId();
             $sku = (string)$product->getSku();
             $name = (string)$product->getName();
             $price = (float)$product->getFinalPrice();
+            if ($typeId === 'configurable' && $price <= 0) {
+                try {
+                    $price = (float)$product->getPriceInfo()->getPrice('final_price')->getMinimalPrice()->getValue();
+                } catch (\Throwable $e) {
+                }
+            }
             $weight = $product->getWeight();
             $weightVal = is_null($weight) ? null : (float)$weight;
             $description = (string)$product->getData('short_description');
+            if ($description === '') {
+                $description = (string)$product->getData('description');
+            }
             $urlKeyAttr = $product->getCustomAttribute('url_key');
             $urlKey = $urlKeyAttr ? (string)$urlKeyAttr->getValue() : null;
             $url = $this->buildFrontendProductUrl($product, $storeId, $storeBaseUrl, $urlKey);
@@ -99,20 +111,33 @@ class CatalogProductProvider
                     }
                 }
             }
-            $createdIso = (new \DateTime((string)$product->getCreatedAt()))->format(\DateTime::ATOM);
-            $updatedIso = (new \DateTime((string)$product->getUpdatedAt()))->format(\DateTime::ATOM);
+            $createdIso = $this->toUtcIso((string)$product->getCreatedAt());
+            $updatedIso = $this->toUtcIso((string)$product->getUpdatedAt());
             $categoryNames = [];
             try {
                 $catCollection = $product->getCategoryCollection()->addAttributeToSelect('name');
                 foreach ($catCollection as $cat) {
-                    $categoryNames[] = (string)$cat->getName();
+                    $catName = (string)$cat->getName();
+                    if ($catName !== '') {
+                        $categoryNames[] = $catName;
+                    }
                 }
             } catch (\Exception $e) {
             }
-            $categoriesStr = $categoryNames ? implode(',', $categoryNames) : null;
+            $categoriesArr = $categoryNames ? array_values($categoryNames) : null;
+            $tagsArr = null;
             $tagsAttr = $product->getData('tags');
-            $tagsStr = $tagsAttr ? (string)$tagsAttr : null;
-            if ($product->getVisibility() === \Magento\Catalog\Model\Product\Visibility::VISIBILITY_NOT_VISIBLE) {
+            if ($tagsAttr) {
+                $tagsParts = array_values(array_filter(
+                    array_map('trim', explode(',', (string)$tagsAttr)),
+                    static function ($v) {
+                        return $v !== '';
+                    }
+                ));
+                $tagsArr = $tagsParts ?: null;
+            }
+            $isNotVisible = $product->getVisibility() === Visibility::VISIBILITY_NOT_VISIBLE;
+            if ($isNotVisible) {
                 $parentIds = $this->configurableType->getParentIdsByChild((int)$product->getId());
                 if (empty($parentIds)) {
                     $parentIds = $this->groupedType->getParentIdsByChild((int)$product->getId());
@@ -130,63 +155,97 @@ class CatalogProductProvider
                 }
             }
             $websiteId = (int)$this->storeManager->getStore($storeId)->getWebsiteId();
-            $salableQty = 0.0;
             $inStock = false;
             try {
                 $stockItem = $this->stockRegistry->getStockItemBySku($sku, $websiteId);
                 if ($stockItem) {
-                    $salableQty = (float)$stockItem->getQty();
                     $inStock = (bool)$stockItem->getIsInStock();
                 }
             } catch (\Throwable $e) {
-                $salableQty = 0.0;
                 $inStock = false;
             }
-            if ($typeId === 'simple') {
-                $payload = [
-                    'storePrimaryId' => $sku,
-                    'storeBaseProductId' => (string)$product->getId(),
-                    'baseProductName' => $name,
-                    'baseProductDescription' => $description ?: null,
-                    'baseProductStoreCreatedDate' => $createdIso,
-                    'baseProductStoreModifiedDate' => $updatedIso,
-                    'categories' => $categoriesStr,
-                    'tags' => $tagsStr,
-                    'baseProductImages' => $imageUrl ? ['url' => $imageUrl] : null,
-                    'baseProductUrl' => $url ?: null,
-                    'baseProductUrlSlug' => $urlKey ?: null,
-                    'baseProductWeight' => $weightVal,
-                    'variantSku' => $sku,
-                    'variantName' => $name,
-                    'variantDescription' => $description ?: null,
-                    'variantUrl' => $url ?: null,
-                    'variantUrlSlug' => $urlKey ?: null,
-                    'variantPriceCurrency' => $currency,
-                    'variantPriceAmount' => $price,
-                    'isVisible' => $product->getVisibility() !== \Magento\Catalog\Model\Product\Visibility::VISIBILITY_NOT_VISIBLE,
-                    'stockStatus' => $inStock ? 'IN_STOCK' : 'OUT_OF_STOCK'
+            $enabled = (int)$product->getStatus() === Status::STATUS_ENABLED;
+            $regularPrice = (float)$product->getPrice();
+            $isOnSale = $regularPrice > 0 && $price > 0 && $price < $regularPrice;
+            $isVirtual = in_array($typeId, ['virtual', 'downloadable'], true);
+            $isDownloadable = $typeId === 'downloadable';
 
-                ];
-            } else {
-                $payload = [
-                    'storePrimaryId' => $sku,
-                    'baseProductName' => $name,
-                    'variantName' => $name,
-                    'variantSku' => $sku,
-                    'variantPriceAmount' => $price,
-                    'variantPriceCurrency' => $currency
-                ];
-            }
-
-            // Remove nulls to avoid sending invalid keys
-            $products[] = array_filter(
-                $payload,
-                static function ($v) {
-                    return $v !== null && $v !== '';
-                }
-            );
+            $products[] = $this->normalizePayload([
+                'storePrimaryId' => $sku,
+                'storeBaseProductId' => (string)$product->getId(),
+                'baseProductName' => $name,
+                'baseProductDescription' => $description ?: null,
+                'baseProductStoreCreatedDate' => $createdIso,
+                'baseProductStoreModifiedDate' => $updatedIso,
+                'categories' => $categoriesArr,
+                'tags' => $tagsArr,
+                'brand' => $this->resolveBrand($product),
+                'baseProductImages' => $imageUrl ? [['url' => $imageUrl]] : null,
+                'baseProductUrl' => $url ?: null,
+                'baseProductUrlSlug' => $urlKey ?: null,
+                'baseProductWeight' => $weightVal,
+                'type' => ($isVirtual || $isDownloadable) ? 'digital' : 'physical',
+                'status' => $enabled ? 'published' : 'hidden',
+                'isVisible' => $enabled && !$isNotVisible,
+                'isVirtual' => $isVirtual,
+                'isDownloadable' => $isDownloadable,
+                'stockStatus' => $inStock ? 'IN_STOCK' : 'OUT_OF_STOCK',
+                'variantSku' => $sku,
+                'variantName' => $name,
+                'variantDescription' => $description ?: null,
+                'variantUrl' => $url ?: null,
+                'variantUrlSlug' => $urlKey ?: null,
+                'variantPriceCurrency' => $currency,
+                'variantPriceAmount' => $price,
+                'isOnSale' => $isOnSale,
+            ]);
         }
         return $products;
+    }
+
+    private function resolveBrand($product): ?string
+    {
+        try {
+            $attribute = $product->getResource()->getAttribute('manufacturer');
+            if (!$attribute) {
+                return null;
+            }
+            $value = $attribute->usesSource()
+                ? $product->getAttributeText('manufacturer')
+                : $product->getData('manufacturer');
+            if ($value === false || $value === null || $value === '') {
+                return null;
+            }
+            return (string)$value;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function toUtcIso(string $value): ?string
+    {
+        if ($value === '') {
+            return null;
+        }
+        try {
+            return (new \DateTime($value, new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s\Z');
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Normalize empty strings to null so ActiveCampaign clears the field (patch semantics),
+     * while keeping booleans (false) and numeric zero values intact.
+     */
+    private function normalizePayload(array $payload): array
+    {
+        foreach ($payload as $key => $value) {
+            if ($value === '') {
+                $payload[$key] = null;
+            }
+        }
+        return $payload;
     }
 
     private function buildFrontendProductUrl(

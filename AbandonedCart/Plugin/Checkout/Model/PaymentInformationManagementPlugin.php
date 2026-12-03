@@ -57,6 +57,8 @@ class PaymentInformationManagementPlugin
 
             }
         }
+
+        return $result;
     }
 
     /**

@@ -46,12 +46,43 @@ class ProductSyncFlagRepository
         $conn->insertOnDuplicate($table, $rows, ['sync_status', 'ac_product_id']);
     }
 
-    public function seedFromAllProducts(int $storeId): void
+    /**
+     * Seed flag rows only for products that do not have one yet for the store.
+     * Existing rows are left untouched so already synced products are not re-queued.
+     */
+    public function seedMissingProducts(int $storeId): void
     {
         $conn = $this->resource->getConnection();
+        $flagTable = $this->resource->getTableName(self::TABLE);
         $prodTable = $this->resource->getTableName('catalog_product_entity');
-        $ids = $conn->fetchCol($conn->select()->from($prodTable, ['entity_id']));
+        $select = $conn->select()
+            ->from(['p' => $prodTable], ['entity_id'])
+            ->joinLeft(
+                ['f' => $flagTable],
+                'f.product_id = p.entity_id AND f.store_id = ' . (int)$storeId,
+                []
+            )
+            ->where('f.product_id IS NULL');
+        $ids = $conn->fetchCol($select);
         $this->seedFlagsForStore($storeId, array_map('intval', $ids));
+    }
+
+    public function hasFlag(int $productId, int $storeId): bool
+    {
+        $conn = $this->resource->getConnection();
+        $table = $this->resource->getTableName(self::TABLE);
+        $select = $conn->select()
+            ->from($table, ['product_id'])
+            ->where('product_id = ?', $productId)
+            ->where('store_id = ?', $storeId);
+        return (bool)$conn->fetchOne($select);
+    }
+
+    public function deleteFlag(int $productId, int $storeId): void
+    {
+        $conn = $this->resource->getConnection();
+        $table = $this->resource->getTableName(self::TABLE);
+        $conn->delete($table, ['product_id = ?' => $productId, 'store_id = ?' => $storeId]);
     }
 
     /**

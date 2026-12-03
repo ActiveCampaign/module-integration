@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="catalog_product_delete_after">
+        <observer name="activecampaign_product_delete" instance="ActiveCampaign\Product\Observer\ProductDelete"/>
+    </event>
+</config>
