@@ -450,6 +450,8 @@ class Customer
                 if (!$acContact) {
                     $result = $this->curl->createContacts(self::METHOD, self::CONTACT_ENDPOINT, $contactData);
                     $acContact = $result['data']['contact']['id'] ?? null;
+                } else {
+                    $this->curl->createContacts(self::METHOD_PUT, self::CONTACT_ENDPOINT . '/' . $acContact, $contactData);
                 }
             }
             if ($acContact) {

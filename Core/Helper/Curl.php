@@ -5,6 +5,7 @@ namespace ActiveCampaign\Core\Helper;
 use ActiveCampaign\Core\Helper\Data as ActiveCampaignHelper;
 use ActiveCampaign\Core\Logger\Logger;
 use ActiveCampaign\SyncLog\Model\SyncLog;
+use ActiveCampaign\SyncLog\Model\ResourceModel\SyncLog as SyncLogResource;
 use ActiveCampaign\SyncLog\Helper\Data as SyncLogHelper;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -45,18 +46,24 @@ class Curl extends AbstractHelper
      */
     private $syncLog;
 
+    /**
+     * @var SyncLogResource
+     */
+    private $syncLogResource;
+
     private $syncLogHelper;
 
     /**
      * Curl constructor.
      *
-     * @param Context       $context
-     * @param JsonHelper    $jsonHelper
-     * @param Logger        $logger
-     * @param Data          $activeCampaignHelper
-     * @param SyncLog       $syncLog
-     * @param SyncLogHelper $syncLogHelper
-     * @param Client|null   $client
+     * @param Context         $context
+     * @param JsonHelper      $jsonHelper
+     * @param Logger          $logger
+     * @param Data            $activeCampaignHelper
+     * @param SyncLog         $syncLog
+     * @param SyncLogResource $syncLogResource
+     * @param SyncLogHelper   $syncLogHelper
+     * @param Client|null     $client
      */
     public function __construct(
         Context              $context,
@@ -64,6 +71,7 @@ class Curl extends AbstractHelper
         Logger               $logger,
         ActiveCampaignHelper $activeCampaignHelper,
         SyncLog              $syncLog,
+        SyncLogResource      $syncLogResource,
         SyncLogHelper           $syncLogHelper,
         $client = null
     ) {
@@ -72,6 +80,7 @@ class Curl extends AbstractHelper
         $this->logger = $logger;
         $this->activeCampaignHelper = $activeCampaignHelper;
         $this->syncLog = $syncLog;
+        $this->syncLogResource = $syncLogResource;
         $this->syncLogHelper = $syncLogHelper;
         parent::__construct($context);
     }
@@ -382,11 +391,12 @@ class Curl extends AbstractHelper
             } else {
                 $requestBodyForLog = $bodyData;
             }
+            // Stored in sync_log and the debug log, so the API token is masked; $headers is sent as is.
             $request = [
                 'METHOD'        => $method,
                 'URL'           => $url,
                 'HTTP VERSION'  => self::HTTP_VERSION,
-                'HEADERS'       => $headers,
+                'HEADERS'       => Redactor::redactHeaders($headers),
                 'BODY DATA'     => $requestBodyForLog
             ];
 
@@ -453,7 +463,7 @@ class Curl extends AbstractHelper
          * @todo Replace with repository service contract
          */
         if (!$this->syncLogHelper->isLogError() || $synclog->getStatus()==0) {
-            $synclog->save();
+            $this->syncLogResource->save($synclog);
         }
         $synclog->unsetData();
 

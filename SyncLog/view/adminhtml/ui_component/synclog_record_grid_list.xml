@@ -16,6 +16,7 @@
             <argument name="data" xsi:type="array">
                 <item name="config" xsi:type="array">
                     <item name="update_url" xsi:type="url" path="mui/index/render"/>
+                    <item name="aclResource" xsi:type="string">ActiveCampaign_SyncLog::logs</item>
                 </item>
             </argument>
         </argument>

@@ -6,15 +6,28 @@
 
 namespace ActiveCampaign\AbandonedCart\Controller\Adminhtml\Index;
 
+use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
 use Magento\Backend\App\Action;
 use ActiveCampaign\AbandonedCart\Model\AbandonedCartSendData;
 
 class Sync extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization level of a basic admin session
+     *
+     * @see _isAllowed()
+     */
+    public const ADMIN_RESOURCE = 'ActiveCampaign_AbandonedCart::abandonedcart_operation';
+
+    /**
      * @var \Magento\Quote\Model\Quote
      */
     private $quoteModel;
+
+    /**
+     * @var QuoteResource
+     */
+    private $quoteResource;
 
     /**
      * @var AbandonedCartSendData
@@ -24,14 +37,17 @@ class Sync extends \Magento\Backend\App\Action
     /**
      * @param \Magento\Backend\App\Action $context
      * @param \Magento\Quote\Model\Quote  $quoteModel
+     * @param QuoteResource               $quoteResource
      * @param AbandonedCartSendData       $abandonedCartSendData
      */
     public function __construct(
         Action\Context $context,
         \Magento\Quote\Model\Quote $quoteModel,
+        QuoteResource $quoteResource,
         AbandonedCartSendData $abandonedCartSendData
     ) {
         $this->quoteModel = $quoteModel;
+        $this->quoteResource = $quoteResource;
         $this->abandonedCartSendData = $abandonedCartSendData;
         parent::__construct($context);
     }
@@ -54,7 +70,7 @@ class Sync extends \Magento\Backend\App\Action
             try {
                 // init model and sync
                 $model = $this->quoteModel;
-                $model->load($id);
+                $this->quoteResource->load($model, $id);
 
                 $result = $this->abandonedCartSendData->sendAbandonedCartData($model->getEntityId());
                 if (isset($result['error'])) {
