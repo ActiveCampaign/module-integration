@@ -1,6 +1,7 @@
 <?php
 namespace ActiveCampaign\Order\Observer;
 
+use Magento\Sales\Model\ResourceModel\Order as OrderResource;
 use ActiveCampaign\Core\Helper\Curl;
 use ActiveCampaign\Order\Helper\Data as ActiveCampaignOrderHelper;
 use ActiveCampaign\Order\Model\OrderData\OrderDataSend;
@@ -45,12 +46,18 @@ class OrderSync implements ObserverInterface
     private $orderModel;
 
     /**
+     * @var OrderResource
+     */
+    private $orderResource;
+
+    /**
      * OrderSync constructor.
      *
      * @param OrderDataSend             $orderdataSend
      * @param Curl                      $curl
      * @param ActiveCampaignOrderHelper $activeCampaignHelper
      * @param OrderModel                $orderModel
+     * @param OrderResource             $orderResource
      * @param CartRepositoryInterface   $quoteRepository
      * @param LoggerInterface           $logger
      */
@@ -59,6 +66,7 @@ class OrderSync implements ObserverInterface
         Curl $curl,
         ActiveCampaignOrderHelper $activeCampaignHelper,
         OrderModel $orderModel,
+        OrderResource $orderResource,
         CartRepositoryInterface $quoteRepository,
         LoggerInterface $logger
     ) {
@@ -66,6 +74,7 @@ class OrderSync implements ObserverInterface
         $this->curl = $curl;
         $this->activeCampaignHelper = $activeCampaignHelper;
         $this->orderModel = $orderModel;
+        $this->orderResource = $orderResource;
         $this->quoteRepository = $quoteRepository;
         $this->logger = $logger;
     }
@@ -83,7 +92,8 @@ class OrderSync implements ObserverInterface
 
         if ($isEnabled && $synInRealTime) {
             foreach ($orderIds as $orderId) {
-                $orderData = $this->orderModel->load($orderId);
+                $orderData = $this->orderModel;
+                $this->orderResource->load($orderData, $orderId);
                 $acOrderStatus = $orderData->getAcOrderSyncStatus();
                 if ($acOrderStatus == 0) {
                     $this->orderdataSend->orderDataSend($orderData);

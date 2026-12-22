@@ -13,6 +13,13 @@ use Magento\Framework\View\Result\PageFactory;
 class Index extends Action
 {
     /**
+     * Authorization level of a basic admin session
+     *
+     * @see _isAllowed()
+     */
+    public const ADMIN_RESOURCE = 'ActiveCampaign_AbandonedCart::abandonedcart_operation';
+
+    /**
      * @var PageFactory
      */
     protected $resultPageFactory;

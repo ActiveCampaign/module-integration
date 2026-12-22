@@ -16,6 +16,13 @@ use ActiveCampaign\Core\Block\Adminhtml\System\Config\ConnectActiveCampaign;
 class Syncaccart extends Action
 {
     /**
+     * Authorization level of a basic admin session
+     *
+     * @see _isAllowed()
+     */
+    public const ADMIN_RESOURCE = 'ActiveCampaign_AbandonedCart::abandonedcart_operation';
+
+    /**
      * @var JsonFactory
      */
     protected $resultJsonFactory;

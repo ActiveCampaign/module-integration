@@ -13,3 +13,6 @@ and CRM tools you need to create incredible customer experiences.
 * Elastic Search 7
 * RabbitMQ
 <!-- mention all the system requirements -->
+
+## Running the unit tests
+`docker run --rm -v "$PWD":/app -w /app php:8.3-cli sh -c 'curl -sSfL https://phar.phpunit.de/phpunit-10.5.phar -o /tmp/phpunit && php /tmp/phpunit'` (on PHP 7.4 use `php:7.4-cli` and `phpunit-9.6.phar`).

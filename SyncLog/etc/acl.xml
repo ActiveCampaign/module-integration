@@ -4,6 +4,10 @@
     <acl>
         <resources>
             <resource id="Magento_Backend::admin">
+                <resource id="ActiveCampaign_SyncLog::activecampaign" title="ActiveCampaign" translate="title" sortOrder="51">
+                    <resource id="ActiveCampaign_SyncLog::logs" title="Sync Logs" translate="title" sortOrder="10"/>
+                    <resource id="ActiveCampaign_SyncLog::configuration" title="Configuration" translate="title" sortOrder="40"/>
+                </resource>
                 <resource id="Magento_Backend::stores">
                     <resource id="Magento_Backend::stores_settings">
                         <resource id="Magento_Config::config">
